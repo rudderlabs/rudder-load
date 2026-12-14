@@ -1,6 +1,6 @@
 module rudder-load
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/apache/pulsar-client-go v0.21.0
@@ -14,7 +14,7 @@ require (
 	github.com/stretchr/testify v1.12.1
 	github.com/sugawarayuuta/sonnet v0.0.0-20231004000330-239c7b6e4ce8
 	github.com/valyala/fasthttp v1.80.0
-	golang.org/x/net v0.62.0
+	golang.org/x/net v0.64.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 
