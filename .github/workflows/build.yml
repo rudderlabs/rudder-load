@@ -7,9 +7,9 @@ on:
       - main
   pull_request:
 concurrency:
-  # The event name keeps the release build and the push build of the same release commit from cancelling each other.
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.sha }}
-  cancel-in-progress: true
+  # Push and release runs get a group per run, so none waits on or replaces another. Only PR runs cancel.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   arch_amd64: amd64
   arch_arm64: arm64
@@ -29,8 +29,9 @@ jobs:
   docker-meta:
     # Dependabot and fork PRs cannot get an OIDC token for the ECR role: skip the build instead of failing it.
     if: >-
-      github.actor != 'dependabot[bot]' &&
-      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.user.login != 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

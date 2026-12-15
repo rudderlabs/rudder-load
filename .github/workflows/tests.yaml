@@ -5,14 +5,19 @@ on:
       - main
   pull_request:
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.sha }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions: {}
 
 jobs:
   unit:
     name: Unit Tests
+    # Dependabot and fork PRs run in unit-no-ecr below with no OIDC token permission.
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.user.login != 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -24,12 +29,7 @@ jobs:
         with:
           egress-policy: audit
 
-      # Test containers (Pulsar) are pulled from Docker Hub through the ECR pull-through cache. Dependabot and fork PRs
-      # cannot get an OIDC token, so they skip the login and pull from Docker Hub directly.
       - name: Configure AWS Credentials
-        if: >-
-          github.actor != 'dependabot[bot]' &&
-          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
           aws-region: ${{ vars.AWS_ECR_REGION }}
@@ -37,9 +37,6 @@ jobs:
           role-session-name: ${{ github.event.repository.name }}-tests
       - name: Login to ECR
         id: login-ecr
-        if: >-
-          github.actor != 'dependabot[bot]' &&
-          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -65,6 +62,34 @@ jobs:
           DOCKERHUB_REGISTRY_MIRROR_PASSWORD: >-
             ${{ steps.login-ecr.outputs.docker_password_422074288268_dkr_ecr_us_east_1_amazonaws_com }}
         run: make test
+
+  unit-no-ecr:
+    name: Unit Tests (No ECR)
+    # Runs unit tests for Dependabot and fork PRs with contents:read only (no id-token:write).
+    if: >-
+      github.event_name == 'pull_request' &&
+      (github.event.pull_request.user.login == 'dependabot[bot]' ||
+      github.event.pull_request.head.repo.full_name != github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'go.mod'
+      - run: go version
+      - run: go mod download
+      - name: Run tests
+        run: make test
+
   all-green:
     name: All
     if: always()
@@ -73,6 +98,7 @@ jobs:
     permissions: {}
     needs:
       - unit
+      - unit-no-ecr
     steps:
       - name: Harden the runner (Audit all outbound calls)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
@@ -81,4 +107,5 @@ jobs:
 
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
+          allowed-skips: unit,unit-no-ecr
           jobs: ${{ toJSON(needs) }}
