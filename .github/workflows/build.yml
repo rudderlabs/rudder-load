@@ -7,9 +7,9 @@ on:
       - main
   pull_request:
 concurrency:
-  # The event name keeps the release build and the push build of the same release commit from cancelling each other.
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.sha }}
-  cancel-in-progress: true
+  # Push and release runs get a group per run, so none waits on or replaces another. Only PR runs cancel.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   arch_amd64: amd64
   arch_arm64: arm64
@@ -29,8 +29,9 @@ jobs:
   docker-meta:
     # Dependabot and fork PRs cannot get an OIDC token for the ECR role: skip the build instead of failing it.
     if: >-
-      github.actor != 'dependabot[bot]' &&
-      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.user.login != 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -38,9 +39,6 @@ jobs:
       id-token: write # OIDC for the ECR role
     outputs:
       labels: ${{ steps.meta.outputs.labels }}
-      build-date: ${{ fromJSON(steps.meta.outputs.json).labels['org.opencontainers.image.created'] }}
-      version: ${{ fromJSON(steps.meta.outputs.json).labels['org.opencontainers.image.version'] }}
-      revision: ${{ fromJSON(steps.meta.outputs.json).labels['org.opencontainers.image.revision'] }}
       tags: ${{ steps.meta.outputs.tags }}
       arm64_tags: ${{ steps.arm64_meta.outputs.tags }}
       arm64_labels: ${{ steps.arm64_meta.outputs.labels }}
@@ -48,7 +46,7 @@ jobs:
       amd64_labels: ${{ steps.amd64_meta.outputs.labels }}
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: audit
 
@@ -60,7 +58,7 @@ jobs:
           role-session-name: ${{ github.event.repository.name }}-meta
       - name: Login to ECR
         id: login-ecr
-        uses: aws-actions/amazon-ecr-login@03f1aad4c6c7ffd436567f42f9384779290529bd # v2.1.7
+        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
 
       - name: Docker meta
         id: meta
@@ -108,7 +106,7 @@ jobs:
       id-token: write # OIDC for the ECR role
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: audit
 
@@ -124,7 +122,7 @@ jobs:
           role-session-name: ${{ github.event.repository.name }}-build
       - name: Login to ECR
         id: login-ecr
-        uses: aws-actions/amazon-ecr-login@03f1aad4c6c7ffd436567f42f9384779290529bd # v2.1.7
+        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
       # Base images come from Docker Hub through the ECR pull-through cache, avoiding Docker Hub rate limits.
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -141,11 +139,6 @@ jobs:
           push: true
           tags: ${{ matrix.build-config.tags }}
           labels: ${{ matrix.build-config.labels }}
-          build-args: |
-            BUILD_DATE=${{ needs.docker-meta.outputs.build-date }}
-            VERSION=${{ needs.docker-meta.outputs.version }}
-            COMMIT_HASH=${{ github.sha }}
-            REVISION=${{ needs.docker-meta.outputs.revision }}
   create-manifest:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -155,7 +148,7 @@ jobs:
       id-token: write # OIDC for the ECR role
     steps:
       - name: Harden the runner (Audit all outbound calls)
-        uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: audit
 
@@ -166,7 +159,7 @@ jobs:
           role-to-assume: ${{ vars.AWS_ECR_IAM_ROLE_ARN }}
           role-session-name: ${{ github.event.repository.name }}-manifest
       - name: Login to ECR
-        uses: aws-actions/amazon-ecr-login@03f1aad4c6c7ffd436567f42f9384779290529bd # v2.1.7
+        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       # Tags are passed through env rather than ${{ }} so that nothing from the event can inject shell commands.

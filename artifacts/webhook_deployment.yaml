@@ -21,7 +21,7 @@ spec:
         - name: regcred
       containers:
         - name: webhook
-          image: rudderlabs/sws:latest
+          image: 422074288268.dkr.ecr.us-east-1.amazonaws.com/rudderstack/e2e-test-webhook:main
           imagePullPolicy: Always
           ports:
             - containerPort: 8002
