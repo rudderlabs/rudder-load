@@ -13,15 +13,7 @@ concurrency:
 env:
   arch_amd64: amd64
   arch_arm64: arm64
-  image_name: rudderstack/rudder-load
-  # PR images are tagged pr-<number> only: the ECR lifecycle rules expire pr-* tags after 7 days, branch names never.
-  docker_tags: |
-    type=ref,event=branch
-    type=raw,value=pr-${{ github.event.pull_request.number }},enable=${{ github.event_name == 'pull_request' }}
-    type=raw,value=latest,enable=${{ github.event_name == 'release' }}
-    type=semver,pattern={{version}},enable=${{ github.ref == 'refs/heads/main' || github.event_name == 'release' }}
-    type=semver,pattern={{major}},enable=${{ github.ref == 'refs/heads/main' || github.event_name == 'release' }}
-    type=semver,pattern={{major}}.{{minor}},enable=${{ github.ref == 'refs/heads/main' || github.event_name == 'release' }}
+  image_name: rudder-load
 
 permissions: {}
 
@@ -44,18 +36,64 @@ jobs:
       arm64_labels: ${{ steps.arm64_meta.outputs.labels }}
       amd64_tags: ${{ steps.amd64_meta.outputs.tags }}
       amd64_labels: ${{ steps.amd64_meta.outputs.labels }}
+      role: ${{ steps.route.outputs.role }}
     steps:
       - name: Harden the runner (Audit all outbound calls)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: audit
 
+      # PR builds push to rudderstack-ci, main builds to rudderstack-dev, release builds to rudderstack.
+      - name: Select ECR repository, tag and role
+        id: route
+        shell: bash
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          ECR_REGION: ${{ vars.AWS_ECR_REGION }}
+          BUILD_ROLE: ${{ vars.AWS_ECR_BUILD_ROLE_ARN }}
+          BRANCH_ROLE: ${{ vars.AWS_ECR_BRANCH_ROLE_ARN }}
+          RELEASE_ROLE: ${{ vars.AWS_ECR_IAM_ROLE_ARN }}
+        run: |
+          set -euo pipefail
+          case "$GITHUB_EVENT_NAME:$GITHUB_REF" in
+            pull_request:refs/pull/"$PR_NUMBER"/merge)
+              [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo "::error::Invalid pull request number"; exit 1; }
+              namespace=rudderstack-ci
+              tag="pr-$PR_NUMBER"
+              role="$BUILD_ROLE"
+              ;;
+            push:refs/heads/main)
+              namespace=rudderstack-dev
+              tag=main
+              role="$BRANCH_ROLE"
+              ;;
+            release:refs/tags/v*)
+              tag="${GITHUB_REF#refs/tags/v}"
+              [[ "$tag" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] ||
+                { echo "::error::Expected a vMAJOR.MINOR.PATCH release tag"; exit 1; }
+              namespace=rudderstack
+              role="$RELEASE_ROLE"
+              ;;
+            *)
+              echo "::error::Unsupported image publishing event or ref"
+              exit 1
+              ;;
+          esac
+          [[ "$ECR_REGION" == us-east-1 ]] || { echo "::error::Expected the primary ECR region"; exit 1; }
+          [[ "$role" =~ ^arn:aws:iam::422074288268:role/[A-Za-z0-9_+=,.@/-]+$ ]] ||
+            { echo "::error::Missing or invalid production ECR role"; exit 1; }
+          {
+            printf 'repository=%s/%s\n' "$namespace" "$image_name"
+            printf 'tag=%s\nrole=%s\n' "$tag" "$role"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
           aws-region: ${{ vars.AWS_ECR_REGION }}
-          role-to-assume: ${{ vars.AWS_ECR_IAM_ROLE_ARN }}
-          role-session-name: ${{ github.event.repository.name }}-meta
+          role-to-assume: ${{ steps.route.outputs.role }}
+          allowed-account-ids: '422074288268'
+          role-session-name: ${{ github.event.repository.name }}-${{ github.event_name }}-meta
       - name: Login to ECR
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
@@ -65,26 +103,29 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: |
-            name=${{ steps.login-ecr.outputs.registry }}/${{ env.image_name }}
-          tags: ${{ env.docker_tags }}
+            name=${{ steps.login-ecr.outputs.registry }}/${{ steps.route.outputs.repository }}
+          flavor: latest=false
+          tags: type=raw,value=${{ steps.route.outputs.tag }}
       - name: Docker arm64 meta
         id: arm64_meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: |
-            name=${{ steps.login-ecr.outputs.registry }}/${{ env.image_name }}
-          tags: ${{ env.docker_tags }}
+            name=${{ steps.login-ecr.outputs.registry }}/${{ steps.route.outputs.repository }}
+          tags: type=raw,value=${{ steps.route.outputs.tag }}
           flavor: |
-            suffix=-${{ env.arch_arm64 }},onlatest=true
+            latest=false
+            suffix=-${{ env.arch_arm64 }}
       - name: Docker amd64 meta
         id: amd64_meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: |
-            name=${{ steps.login-ecr.outputs.registry }}/${{ env.image_name }}
-          tags: ${{ env.docker_tags }}
+            name=${{ steps.login-ecr.outputs.registry }}/${{ steps.route.outputs.repository }}
+          tags: type=raw,value=${{ steps.route.outputs.tag }}
           flavor: |
-            suffix=-${{ env.arch_amd64 }},onlatest=true
+            latest=false
+            suffix=-${{ env.arch_amd64 }}
   docker:
     needs:
       - docker-meta
@@ -118,8 +159,9 @@ jobs:
         uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
           aws-region: ${{ vars.AWS_ECR_REGION }}
-          role-to-assume: ${{ vars.AWS_ECR_IAM_ROLE_ARN }}
-          role-session-name: ${{ github.event.repository.name }}-build
+          role-to-assume: ${{ needs.docker-meta.outputs.role }}
+          allowed-account-ids: '422074288268'
+          role-session-name: ${{ github.event.repository.name }}-${{ github.event_name }}-build
       - name: Login to ECR
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
@@ -156,8 +198,9 @@ jobs:
         uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
           aws-region: ${{ vars.AWS_ECR_REGION }}
-          role-to-assume: ${{ vars.AWS_ECR_IAM_ROLE_ARN }}
-          role-session-name: ${{ github.event.repository.name }}-manifest
+          role-to-assume: ${{ needs.docker-meta.outputs.role }}
+          allowed-account-ids: '422074288268'
+          role-session-name: ${{ github.event.repository.name }}-${{ github.event_name }}-manifest
       - name: Login to ECR
         uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
       - name: Set up Docker Buildx
@@ -174,3 +217,33 @@ jobs:
             echo "Creating manifest: $tag from $arm_tag and $amd_tag"
             docker buildx imagetools create -t "$tag" "$arm_tag" "$amd_tag"
           done <<< "$MANIFEST_TAGS"
+  build-check:
+    name: build-check
+    # Dependabot and fork PRs get no ECR role: build and scan without pushing.
+    if: >-
+      github.event_name == 'pull_request' &&
+      (github.event.pull_request.user.login == 'dependabot[bot]' ||
+      github.event.pull_request.head.repo.full_name != github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read # actions/checkout
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build and scan (no push)
+        uses: rudderlabs/build-scan-push-action@c47115e5eab78162efec1b4961cba4063dfd8d5f # v2.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          push: false
+          tags: rudder-load:check
