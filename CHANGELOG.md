@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.3.4](https://github.com/rudderlabs/rudder-load/compare/v0.3.3...v0.3.4) (2026-12-19)
+
+
+### Miscellaneous
+
+* bump Go to 1.27.4 ([#87](https://github.com/rudderlabs/rudder-load/issues/87)) ([4ba2989](https://github.com/rudderlabs/rudder-load/commit/4ba298949f0e521f6a8af84e2e49ea861cb2b6f5))
+* bump Go to 1.27.5 and golang.org/x/net to v0.64.0 for govulncheck ([#102](https://github.com/rudderlabs/rudder-load/issues/102)) ([e1921f2](https://github.com/rudderlabs/rudder-load/commit/e1921f286dd3fa54bcc9daaa618eff5a7e352289))
+* bump rudder-go-kit to v0.86.1 ([#92](https://github.com/rudderlabs/rudder-load/issues/92)) ([ce81cb6](https://github.com/rudderlabs/rudder-load/commit/ce81cb611ba9b7ecf9ee87e76ba40ae8aba61dbd))
+* bump rudder-go-kit to v0.91.0 and align Dependabot CI ([#104](https://github.com/rudderlabs/rudder-load/issues/104)) ([8c82d55](https://github.com/rudderlabs/rudder-load/commit/8c82d55904d038790a389236ceb5203afb43ab23))
+* **ci:** move the PR title check to check-pr-title v2.0.3 ([#80](https://github.com/rudderlabs/rudder-load/issues/80)) ([07397a5](https://github.com/rudderlabs/rudder-load/commit/07397a54a9a69346b800c532baad59cddfc6baf4))
+* **ci:** remove codecov ([#86](https://github.com/rudderlabs/rudder-load/issues/86)) ([83f52d8](https://github.com/rudderlabs/rudder-load/commit/83f52d8ef2924016a84d459b7377f6e6413dd11b))
+* **ci:** remove unused image build-args ([#89](https://github.com/rudderlabs/rudder-load/issues/89)) ([d2b4518](https://github.com/rudderlabs/rudder-load/commit/d2b4518b5928ca9631f9c280a244e4bebcf0a6c5))
+* deploy the e2e test webhook image from ECR instead of rudderlabs/sws ([#99](https://github.com/rudderlabs/rudder-load/issues/99)) ([ddb385c](https://github.com/rudderlabs/rudder-load/commit/ddb385cabdc9d64a3ed5d01a672e0706b389250b))
+* **deps:** bump alpine from 3.24.4 to 3.25.0 in the docker-deps group across 1 directory ([#101](https://github.com/rudderlabs/rudder-load/issues/101)) ([a736fd2](https://github.com/rudderlabs/rudder-load/commit/a736fd211a37b2e30c64f7b07e4b0b98960adc16))
+
 ## [0.3.3](https://github.com/rudderlabs/rudder-load/compare/v0.3.2...v0.3.3) (2026-10-26)
 
 
