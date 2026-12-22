@@ -170,7 +170,7 @@ func run(ctx context.Context) int {
 	// Clients pool
 	clientPool := make([]*client.Client, workers)
 	for i := 0; i < workers; i++ {
-		keydbClient, err := client.NewClient(clientConfig, log, client.WithStats(stat))
+		keydbClient, err := client.NewClient(ctx, clientConfig, log, client.WithStats(stat))
 		if err != nil {
 			log.Errorn("creating KeyDB client", obskit.Error(err))
 			return 1
