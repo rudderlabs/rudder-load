@@ -45,6 +45,29 @@ func TestExtractNamespaceFromTopic(t *testing.T) {
 	}
 }
 
+func TestNewPulsarProducerBatchingRange(t *testing.T) {
+	tests := []struct {
+		name string
+		env  string
+	}{
+		{name: "max messages above range", env: "PULSAR_BATCHING_MAX_MESSAGES=4294967296"},
+		{name: "max messages negative", env: "PULSAR_BATCHING_MAX_MESSAGES=-1"},
+		{name: "max size above range", env: "PULSAR_BATCHING_MAX_SIZE=4294967296"},
+		{name: "max size negative", env: "PULSAR_BATCHING_MAX_SIZE=-1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p, err := NewPulsarProducer("test-slot", []string{
+				"PULSAR_URL=pulsar://localhost:6650",
+				"PULSAR_TOPIC=persistent://public/default/test-topic",
+				tt.env,
+			})
+			require.ErrorContains(t, err, "out of range")
+			require.Nil(t, p)
+		})
+	}
+}
+
 func TestPulsarProducer(t *testing.T) {
 	const receiveMsgTimeout = 10 * time.Second
 

@@ -184,12 +184,20 @@ func NewPulsarProducer(slotName string, environ []string) (*PulsarProducer, erro
 		return nil, err
 	}
 
-	batchingMaxMessages, err := getOptionalIntSetting(conf, "batching_max_messages", 1000)
+	batchingMaxMessagesSetting, err := getOptionalIntSetting(conf, "batching_max_messages", 1000)
+	if err != nil {
+		return nil, err
+	}
+	batchingMaxMessages, err := toUint32Range("batching_max_messages", batchingMaxMessagesSetting)
 	if err != nil {
 		return nil, err
 	}
 
-	batchingMaxSize, err := getOptionalIntSetting(conf, "batching_max_size", 128*1024) // 128KB default
+	batchingMaxSizeSetting, err := getOptionalIntSetting(conf, "batching_max_size", 128*1024) // 128KB default
+	if err != nil {
+		return nil, err
+	}
+	batchingMaxSize, err := toUint32Range("batching_max_size", batchingMaxSizeSetting)
 	if err != nil {
 		return nil, err
 	}
@@ -224,8 +232,8 @@ func NewPulsarProducer(slotName string, environ []string) (*PulsarProducer, erro
 	// Set batching options if enabled
 	if batchingEnabled {
 		producerOptions.BatchingMaxPublishDelay = batchingMaxPublishDelay
-		producerOptions.BatchingMaxMessages = uint(batchingMaxMessages)
-		producerOptions.BatchingMaxSize = uint(batchingMaxSize)
+		producerOptions.BatchingMaxMessages = batchingMaxMessages
+		producerOptions.BatchingMaxSize = batchingMaxSize
 	} else {
 		producerOptions.DisableBatching = true
 	}
