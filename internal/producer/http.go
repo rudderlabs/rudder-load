@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -19,6 +20,22 @@ const (
 	clientTypeFastHTTP = "fasthttp"
 	clientTypeHTTP     = "http"
 )
+
+// toInt32Range returns v as an int after checking that it fits in 32 bits, the smallest int size.
+func toInt32Range(setting string, v int64) (int, error) {
+	if v < math.MinInt32 || v > math.MaxInt32 {
+		return 0, fmt.Errorf("invalid int for setting %q: value %d out of range", setting, v)
+	}
+	return int(v), nil
+}
+
+// toUint32Range returns v as a uint after checking that it fits in 32 bits, the smallest uint size.
+func toUint32Range(setting string, v int64) (uint, error) {
+	if v < 0 || v > math.MaxUint32 {
+		return 0, fmt.Errorf("invalid int for setting %q: value %d out of range", setting, v)
+	}
+	return uint(v), nil
+}
 
 type HTTPProducer struct {
 	c           *fasthttp.Client
@@ -63,11 +80,19 @@ func NewHTTPProducer(slotName string, environ []string) (*HTTPProducer, error) {
 	if err != nil {
 		return nil, err
 	}
-	maxConnsPerHost, err := getOptionalIntSetting(conf, "max_conns_per_host", 5000)
+	maxConnsPerHostSetting, err := getOptionalIntSetting(conf, "max_conns_per_host", 5000)
 	if err != nil {
 		return nil, err
 	}
-	concurrency, err := getOptionalIntSetting(conf, "concurrency", 1000)
+	maxConnsPerHost, err := toInt32Range("max_conns_per_host", maxConnsPerHostSetting)
+	if err != nil {
+		return nil, err
+	}
+	concurrencySetting, err := getOptionalIntSetting(conf, "concurrency", 1000)
+	if err != nil {
+		return nil, err
+	}
+	concurrency, err := toInt32Range("concurrency", concurrencySetting)
 	if err != nil {
 		return nil, err
 	}
@@ -84,9 +109,9 @@ func NewHTTPProducer(slotName string, environ []string) (*HTTPProducer, error) {
 		DisableHeaderNamesNormalizing: true, // If you set the case on your headers correctly you can enable this
 		DisablePathNormalizing:        true,
 		// increase DNS cache time to an hour instead of default minute
-		MaxConnsPerHost: int(maxConnsPerHost),
+		MaxConnsPerHost: maxConnsPerHost,
 		Dial: (&fasthttp.TCPDialer{
-			Concurrency:      int(concurrency),
+			Concurrency:      concurrency,
 			DNSCacheDuration: time.Hour,
 		}).Dial,
 	}

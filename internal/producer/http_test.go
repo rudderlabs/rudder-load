@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -74,6 +75,31 @@ func TestNewHTTPProducer(t *testing.T) {
 			},
 			wantErr: true,
 		},
+		{
+			name: "integer settings at the limits",
+			env: []string{
+				"HTTP_ENDPOINT=http://localhost:8080",
+				"HTTP_MAX_CONNS_PER_HOST=2147483647",
+				"HTTP_CONCURRENCY=-2147483648",
+			},
+			wantErr: false,
+		},
+		{
+			name: "max conns per host out of range",
+			env: []string{
+				"HTTP_ENDPOINT=http://localhost:8080",
+				"HTTP_MAX_CONNS_PER_HOST=2147483648",
+			},
+			wantErr: true,
+		},
+		{
+			name: "concurrency out of range",
+			env: []string{
+				"HTTP_ENDPOINT=http://localhost:8080",
+				"HTTP_CONCURRENCY=-2147483649",
+			},
+			wantErr: true,
+		},
 	}
 
 	for _, tt := range tests {
@@ -86,6 +112,64 @@ func TestNewHTTPProducer(t *testing.T) {
 			}
 			require.NoError(t, err)
 			require.NotNil(t, producer)
+		})
+	}
+}
+
+func TestToInt32Range(t *testing.T) {
+	tests := []struct {
+		name    string
+		in      int64
+		want    int
+		wantErr bool
+	}{
+		{name: "valid", in: 5000, want: 5000},
+		{name: "zero", in: 0, want: 0},
+		{name: "negative", in: -1, want: -1},
+		{name: "max", in: math.MaxInt32, want: math.MaxInt32},
+		{name: "min", in: math.MinInt32, want: math.MinInt32},
+		{name: "above max", in: math.MaxInt32 + 1, wantErr: true},
+		{name: "below min", in: math.MinInt32 - 1, wantErr: true},
+		{name: "max int64", in: math.MaxInt64, wantErr: true},
+		{name: "min int64", in: math.MinInt64, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := toInt32Range("setting", tt.in)
+			if tt.wantErr {
+				require.ErrorContains(t, err, `"setting"`)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestToUint32Range(t *testing.T) {
+	tests := []struct {
+		name    string
+		in      int64
+		want    uint
+		wantErr bool
+	}{
+		{name: "valid", in: 1000, want: 1000},
+		{name: "zero", in: 0, want: 0},
+		{name: "max", in: math.MaxUint32, want: math.MaxUint32},
+		{name: "above max", in: math.MaxUint32 + 1, wantErr: true},
+		{name: "negative", in: -1, wantErr: true},
+		{name: "max int64", in: math.MaxInt64, wantErr: true},
+		{name: "min int64", in: math.MinInt64, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := toUint32Range("setting", tt.in)
+			if tt.wantErr {
+				require.ErrorContains(t, err, `"setting"`)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tt.want, got)
 		})
 	}
 }
