@@ -78,7 +78,7 @@ Also, that file is ignored by git so you can add whatever you want to it.
 
 Optionally, `IMAGE` overrides the image set in the values file (`deployment.image`).
 
-The docker image is built in the CI pipeline and published to ECR as `422074288268.dkr.ecr.us-east-1.amazonaws.com/rudderstack/rudder-load`, tagged `main`, `pr-<number>` and, for each release, `<version>` (e.g. `0.1.0`) and `latest`.
+The docker image is built in the CI pipeline and published to ECR: release builds as `422074288268.dkr.ecr.us-east-1.amazonaws.com/rudderstack/rudder-load:<version>` (e.g. `0.1.0`), `main` builds as `rudderstack-dev/rudder-load:main`, PR builds as `rudderstack-ci/rudder-load:pr-<number>`.
 If you want you can still build your own image by doing `make DOCKER_USER=<your-docker-username> build`.
 
 ! Remember to update your values file (e.g. `http_values_copy.yaml`) with the image you want (see `deployment.image`), or pass `IMAGE`.
