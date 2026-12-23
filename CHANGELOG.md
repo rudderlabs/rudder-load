@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.5](https://github.com/rudderlabs/rudder-load/compare/v0.3.4...v0.3.5) (2026-12-23)
+
+
+### Bug Fixes
+
+* **producer:** reject out-of-range integer settings ([#111](https://github.com/rudderlabs/rudder-load/issues/111)) ([5575356](https://github.com/rudderlabs/rudder-load/commit/5575356bd103186f3ebb1692587239e6089427f8))
+
 ## [0.3.4](https://github.com/rudderlabs/rudder-load/compare/v0.3.3...v0.3.4) (2026-12-23)
 
 
